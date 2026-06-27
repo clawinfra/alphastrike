@@ -99,6 +99,36 @@ class AssetPerformance:
             "retune_reason": self.retune_reason,
         }
 
+    @classmethod
+    def from_dict(cls, data: dict) -> "AssetPerformance":
+        """Reconstruct from a dictionary produced by to_dict()."""
+        last_trade_time = data.get("last_trade_time")
+        last_updated = data.get("last_updated")
+        return cls(
+            symbol=data["symbol"],
+            window_days=data.get("window_days", 30),
+            total_trades=data.get("total_trades", 0),
+            winning_trades=data.get("winning_trades", 0),
+            losing_trades=data.get("losing_trades", 0),
+            win_rate=data.get("win_rate", 0.0),
+            total_pnl=data.get("total_pnl", 0.0),
+            total_pnl_r=data.get("total_pnl_r", 0.0),
+            avg_win_r=data.get("avg_win_r", 0.0),
+            avg_loss_r=data.get("avg_loss_r", 0.0),
+            profit_factor=data.get("profit_factor", 0.0),
+            expectancy_r=data.get("expectancy_r", 0.0),
+            max_drawdown=data.get("max_drawdown", 0.0),
+            current_drawdown=data.get("current_drawdown", 0.0),
+            max_consecutive_losses=data.get("max_consecutive_losses", 0),
+            current_consecutive_losses=data.get("current_consecutive_losses", 0),
+            peak_equity=data.get("peak_equity", 0.0),
+            equity=data.get("equity", 0.0),
+            last_trade_time=datetime.fromisoformat(last_trade_time) if last_trade_time else None,
+            last_updated=datetime.fromisoformat(last_updated) if last_updated else None,
+            needs_retune=data.get("needs_retune", False),
+            retune_reason=data.get("retune_reason", ""),
+        )
+
 
 @dataclass
 class RetuneTrigger:
@@ -128,6 +158,19 @@ class RetuneTrigger:
             "threshold_value": self.threshold_value,
             "timestamp": self.timestamp.isoformat(),
         }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "RetuneTrigger":
+        """Reconstruct from a dictionary produced by to_dict()."""
+        return cls(
+            symbol=data["symbol"],
+            trigger_type=data["trigger_type"],
+            severity=data["severity"],
+            reason=data["reason"],
+            current_value=data["current_value"],
+            threshold_value=data["threshold_value"],
+            timestamp=datetime.fromisoformat(data["timestamp"]),
+        )
 
 
 class PerformanceTracker:
@@ -353,6 +396,15 @@ class PerformanceTracker:
         if not path.exists():
             return
         with open(path) as f:
-            _state = json.load(f)  # TODO: Implement state restoration
-        # Note: This only loads performance summaries, not individual trades
-        # Full trade history would need separate persistence
+            state = json.load(f)
+        # Restore rolling performance summaries and pending retune triggers.
+        # Note: individual trade history is not persisted here; only the
+        # aggregated summaries are restored. Full trade history would need
+        # separate persistence.
+        self._performance = {
+            symbol: AssetPerformance.from_dict(perf)
+            for symbol, perf in state.get("performance", {}).items()
+        }
+        self._triggers = [
+            RetuneTrigger.from_dict(trigger) for trigger in state.get("triggers", [])
+        ]
